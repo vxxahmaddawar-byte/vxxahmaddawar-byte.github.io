@@ -744,6 +744,16 @@
     .steam-card-info .status.off {
       color: #8f98a0;
     }
+    .steam-card-info .name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .steam-bm-btn { background: transparent; border: 0; color: #6b7b86; font-size: 14px; line-height: 1; padding: 2px; cursor: pointer; border-radius: 4px; flex: none; }
+    .steam-bm-btn:hover:not(:disabled) { color: #ffd257; background: rgba(255,255,255,0.08); }
+    .steam-bm-btn.bookmarked { color: #ffd257; }
+    .steam-bm-btn:disabled { opacity: 0.3; cursor: default; }
+    .steam-progress { height: 3px; background: rgba(0,0,0,0.45); }
+    .steam-progress[hidden] { display: none; }
+    .steam-progress > div { height: 100%; width: 0; background: linear-gradient(90deg, #66c0f4, #8bc53f); transition: width 0.15s linear; }
+    .steam-card-info .status.dl { color: #66c0f4; }
+    .steam-card-info .status.fail { color: #e0625a; }
 
   
     .dock-item .app-icon-img {
@@ -1767,10 +1777,8 @@
       </button>
     </div>
 
-
-
-    <div id="desktop-pins" aria-label="Pinned games"></div>
     
+
     <!-- Floating Dock -->
     <div id="dock-container">
       <div class="dock" id="dock">
@@ -1991,24 +1999,24 @@
                 <h2>Library</h2>
                 <input type="search" id="steam-search" placeholder="Search games…" autocomplete="off" />
               </div>
-              <p class="sub"><span id="steam-count">0</span> games · loads from CDN when you play</p>
+              <p class="sub"><span id="steam-count">0</span> games · click to download, then play and pin installed games to your desktop</p>
               <div class="steam-grid" id="steam-grid"></div>
             </div>
             <div id="steam-pane-special" hidden>
               <div class="steam-lib-header"><h2>Special</h2></div>
               <p class="sub">Hand-picked · playable right here</p>
               <div class="steam-grid">
-                <div class="steam-card" onclick="openGameDirect('/strada/','STRADA — Passo Sera')">
+                <div class="steam-card" data-direct="1" data-url="/strada/" data-name="STRADA — Passo Sera" data-thumb="https://cdn.vibegamer.io/submissions/d598b69b-0cda-4ca2-b3e5-e1fe467f41f0-strada-passo-sera-thumb.webp" onclick="openGameDirect('/strada/','STRADA — Passo Sera')">
                   <div class="steam-card-art"><img src="https://cdn.vibegamer.io/submissions/d598b69b-0cda-4ca2-b3e5-e1fe467f41f0-strada-passo-sera-thumb.webp" alt="" loading="lazy" onerror="this.style.display='none'"></div>
                   <div class="steam-card-info">
-                    <div class="name-row"><div class="name">STRADA — Passo Sera</div></div>
+                    <div class="name-row"><div class="name">STRADA — Passo Sera</div><button type="button" class="steam-bm-btn" onclick="event.stopPropagation(); pinSpecialCard(this)" title="Pin to desktop" aria-label="Pin to desktop">★</button></div>
                     <div class="status">Special · Ready to play</div>
                   </div>
                 </div>
-                <div class="steam-card" onclick="openGameDirect('/gta/','GTA 6')">
+                <div class="steam-card" data-direct="1" data-url="/gta/" data-name="GTA 6" data-thumb="/gta/assets/cover.webp" onclick="openGameDirect('/gta/','GTA 6')">
                   <div class="steam-card-art"><img src="/gta/assets/cover.webp" alt="" loading="lazy" onerror="this.style.display='none'"></div>
                   <div class="steam-card-info">
-                    <div class="name-row"><div class="name">GTA 6</div></div>
+                    <div class="name-row"><div class="name">GTA 6</div><button type="button" class="steam-bm-btn" onclick="event.stopPropagation(); pinSpecialCard(this)" title="Pin to desktop" aria-label="Pin to desktop">★</button></div>
                     <div class="status">Special · Ready to play</div>
                   </div>
                 </div>
@@ -2322,7 +2330,7 @@
 
 
 
-    /* Bookmarks / desktop pins (stubs — safe no-ops if unused) */
+    /* Bookmarks / desktop pins */
     function loadBookmarks() {
       try { return JSON.parse(localStorage.getItem('webos_bookmarks') || '[]'); } catch (e) { return []; }
     }
@@ -2333,17 +2341,35 @@
       if (!url) return false;
       return loadBookmarks().some(b => (b && (b.url || b)) === url);
     }
+    function syncSpecialPins() {
+      document.querySelectorAll('#steam-pane-special .steam-card').forEach(card => {
+        const pinned = isBookmarked(card.dataset.url);
+        const btn = card.querySelector('.steam-bm-btn');
+        if (btn) { btn.classList.toggle('bookmarked', pinned); btn.title = pinned ? 'Unpin from desktop' : 'Pin to desktop'; btn.setAttribute('aria-label', btn.title); }
+        const st = card.querySelector('.status');
+        if (st) st.textContent = pinned ? '★ Pinned to desktop' : 'Special · Ready to play';
+      });
+    }
+    function pinSpecialCard(btn) {
+      const card = btn.closest('.steam-card');
+      if (!card) return;
+      toggleBookmark({ url: card.dataset.url, name: card.dataset.name, thumb: card.dataset.thumb || '', direct: true }, btn);
+      syncSpecialPins();
+    }
     function toggleBookmark(game, btn) {
       if (!game || !game.url) return;
+      if (!game.direct && !isInstalled(game.url)) return; // can only pin downloaded games
       let bms = loadBookmarks();
-      const i = bms.findIndex(b => (b.url || b) === game.url);
+      const i = bms.findIndex(b => (b && (b.url || b)) === game.url);
       if (i >= 0) bms.splice(i, 1);
-      else bms.push({ url: game.url, name: game.name || 'Game', thumb: game.thumb || '' });
+      else bms.push({ url: game.url, name: game.name || 'Game', thumb: game.thumb || '', direct: !!game.direct });
       saveBookmarks(bms);
       if (typeof renderSteamLibrary === 'function') {
         const s = document.getElementById('steam-search');
         renderSteamLibrary(s ? s.value : '');
       }
+      renderDesktopPins();
+      syncSpecialPins();
     }
     function loadDesktopPins() {
       try { return JSON.parse(localStorage.getItem('webos_desktop_pins') || '[]'); } catch (e) { return []; }
@@ -2351,7 +2377,174 @@
     function saveDesktopPins(arr) {
       try { localStorage.setItem('webos_desktop_pins', JSON.stringify(arr || [])); } catch (e) {}
     }
-    function renderDesktopPins() { /* pins optional */ }
+    function renderDesktopPins() {
+      const wrap = document.getElementById('desktop-pins');
+      if (!wrap) return;
+      wrap.querySelectorAll('.game-pin').forEach(el => el.remove());
+      const installed = loadInstalled();
+      for (const b of loadBookmarks()) {
+        const url = b && (b.url || b);
+        if (!url) continue;
+        const meta = b.direct ? b : installed[url];
+        if (!meta) continue; // hidden until the game is downloaded (or built-in)
+        const name = meta.name || b.name || 'Game';
+        const thumb = meta.thumb || b.thumb || '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'desktop-pin game-pin';
+        btn.title = name;
+        const icon = document.createElement('div');
+        icon.className = 'desktop-pin-icon';
+        const fallbackLetter = () => { icon.textContent = name.slice(0, 1).toUpperCase(); icon.style.cssText = 'display:flex;align-items:center;justify-content:center;color:#fff;font:700 20px system-ui;background:#2a475e;'; };
+        if (thumb) {
+          const img = document.createElement('img');
+          img.src = thumb; img.alt = ''; img.loading = 'lazy';
+          img.onerror = () => { img.remove(); fallbackLetter(); };
+          icon.appendChild(img);
+        } else fallbackLetter();
+        const label = document.createElement('span');
+        label.className = 'desktop-pin-label';
+        label.textContent = name;
+        btn.append(icon, label);
+        btn.addEventListener('click', () => { if (b.direct) openGameDirect(url, name); else openGameWindow(url, name); });
+        wrap.appendChild(btn);
+      }
+    }
+
+    /* Game downloads: game HTML is fetched once, stored in IndexedDB, then played/pinned from storage.
+       (Not Cache Storage: YouTube Playables' ytgame.js wipes all caches on game start.) */
+    const STEAM_INSTALLED_KEY = 'webos_steam_installed';
+    const STEAM_DB_NAME = 'webos-steam-games';
+    let steamDbPromise = null;
+    const steamDownloading = {};    // url -> { loaded, total }
+    const steamDownloadFailed = {}; // url -> true
+    const steamMemoryCache = new Map();
+    // Repo moved english/ under public/ and renamed four files along the way.
+    const STEAM_FILE_ALIASES = { 'zaka-114-f.html': 'zaka-114.html', 'zaka-266-a.html': 'zaka-266.html', 'zaka-461.html': 'zaka-461-f.html', 'zaka-868.html': 'zaka-868-F2.html' };
+    function loadInstalled() {
+      try { return JSON.parse(localStorage.getItem(STEAM_INSTALLED_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function saveInstalled(map) {
+      try { localStorage.setItem(STEAM_INSTALLED_KEY, JSON.stringify(map || {})); } catch (e) {}
+    }
+    function isInstalled(url) { return !!(url && loadInstalled()[url]); }
+    function steamFetchCandidates(url) {
+      const out = [];
+      try {
+        const u = new URL(url, location.href);
+        const m = u.hostname === 'raw.githubusercontent.com' && u.pathname.match(/^\/([^/]+)\/([^/]+)\/([^/]+)\/(?:public\/)?english\/([^/]+)$/i);
+        if (m) {
+          const file = STEAM_FILE_ALIASES[m[4]] || m[4];
+          out.push('https://raw.githubusercontent.com/' + m[1] + '/' + m[2] + '/' + m[3] + '/public/english/' + file);
+        }
+        const j = u.hostname === 'cdn.jsdelivr.net' && u.pathname.match(/^\/gh\/([^@/]+)\/([^@/]+)@([^/]+)\/(.+)$/i);
+        if (j) out.push('https://raw.githubusercontent.com/' + j[1] + '/' + j[2] + '/' + j[3] + '/' + j[4]);
+      } catch (_) {}
+      out.push(url);
+      return [...new Set(out)];
+    }
+    function steamDb() {
+      if (!steamDbPromise) {
+        steamDbPromise = new Promise((resolve, reject) => {
+          if (typeof indexedDB === 'undefined') { reject(new Error('no indexedDB')); return; }
+          const req = indexedDB.open(STEAM_DB_NAME, 1);
+          req.onupgradeneeded = () => req.result.createObjectStore('games');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      return steamDbPromise;
+    }
+    async function steamCachePut(url, text) {
+      steamMemoryCache.set(url, text);
+      try {
+        const db = await steamDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('games', 'readwrite');
+          tx.objectStore('games').put(text, url);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      } catch (e) { console.warn('steam store put', e); }
+    }
+    async function steamCacheGet(url) {
+      if (steamMemoryCache.has(url)) return steamMemoryCache.get(url);
+      try {
+        const db = await steamDb();
+        return await new Promise((resolve) => {
+          const req = db.transaction('games').objectStore('games').get(url);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) { return null; }
+    }
+    function updateSteamCardProgress(url) {
+      const grid = document.getElementById('steam-grid');
+      const dl = steamDownloading[url];
+      if (!grid || !dl) return;
+      const card = [...grid.querySelectorAll('.steam-card')].find(c => c.dataset.url === url);
+      if (!card) return;
+      const pct = dl.total ? Math.min(100, Math.floor(dl.loaded / dl.total * 100)) : 0;
+      const st = card.querySelector('.status');
+      if (st) st.textContent = dl.total ? 'Downloading… ' + pct + '%' : 'Downloading… ' + Math.max(1, Math.round(dl.loaded / 1024)) + ' KB';
+      const bar = card.querySelector('.steam-progress');
+      if (bar) { bar.hidden = !dl.total; if (dl.total) bar.firstElementChild.style.width = pct + '%'; }
+    }
+    async function startSteamDownload(game) {
+      const url = game.url;
+      if (!url || steamDownloading[url] || isInstalled(url)) return;
+      delete steamDownloadFailed[url];
+      steamDownloading[url] = { loaded: 0, total: 0 };
+      const search = document.getElementById('steam-search');
+      renderSteamLibrary(search ? search.value : '');
+      try {
+        let res = null, fetchUrl = '';
+        for (const u of steamFetchCandidates(url)) {
+          try {
+            const r = await fetch(u, { mode: 'cors', credentials: 'omit' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            res = r; fetchUrl = u; break;
+          } catch (err) { console.warn('download fetch failed', u, err); }
+        }
+        if (!res) throw new Error('all sources failed');
+        const dl = steamDownloading[url];
+        dl.total = Number(res.headers.get('content-length')) || 0;
+        let text;
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          const chunks = [];
+          let loaded = 0, lastPaint = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value); loaded += value.length; dl.loaded = loaded;
+            const now = performance.now();
+            if (now - lastPaint > 120) { lastPaint = now; updateSteamCardProgress(url); }
+          }
+          const bytes = new Uint8Array(loaded);
+          let off = 0;
+          for (const c of chunks) { bytes.set(c, off); off += c.length; }
+          text = new TextDecoder('utf-8').decode(bytes);
+        } else {
+          text = await res.text();
+          dl.loaded = dl.total || text.length;
+        }
+        if (!text || text.length < 10) throw new Error('empty game file');
+        await steamCachePut(url, text);
+        const map = loadInstalled();
+        map[url] = { id: game.id || '', name: game.name || 'Game', url, thumb: game.thumb || '', fetchUrl, bytes: text.length, ts: Date.now() };
+        saveInstalled(map);
+        delete steamDownloading[url];
+        renderSteamLibrary(search ? search.value : '');
+        renderDesktopPins();
+      } catch (err) {
+        console.warn('download failed', url, err);
+        delete steamDownloading[url];
+        steamDownloadFailed[url] = true;
+        renderSteamLibrary(search ? search.value : '');
+      }
+    }
 
     function steamTab(tab, el) {
       document.querySelectorAll('.steam-topbar a').forEach(a => a.classList.toggle('active', a === el));
@@ -2394,38 +2587,55 @@
         const thumb = g.thumb || '';
         const safeName = (g.name || '').replace(/"/g, '&quot;');
         const safeUrl = (g.url || '').replace(/"/g, '&quot;');
-        const bookmarked = isBookmarked(g.url);
+        const pinned = isBookmarked(g.url);
+        const installed = isInstalled(g.url);
+        const dl = steamDownloading[g.url];
+        const failed = !installed && !dl && steamDownloadFailed[g.url];
+        const pct = dl && dl.total ? Math.min(100, Math.floor(dl.loaded / dl.total * 100)) : 0;
+        let status = 'Not installed', statusCls = ' off', tip = 'Click to download';
+        if (dl) { status = dl.total ? 'Downloading… ' + pct + '%' : 'Downloading…'; statusCls = ' dl'; tip = 'Downloading'; }
+        else if (installed) { status = pinned ? '★ Pinned to desktop' : 'Installed · Ready'; statusCls = ''; tip = 'Click to play'; }
+        else if (failed) { status = 'Download failed'; statusCls = ' fail'; tip = 'Download failed — click to retry'; }
+        const pinTitle = installed ? (pinned ? 'Unpin from desktop' : 'Pin to desktop') : 'Download first to pin to desktop';
         const safeThumb = (g.thumb || '').replace(/"/g, '&quot;');
         const safeId = (g.id || '').replace(/"/g, '&quot;');
-        return `<div class="steam-card" data-url="${safeUrl}" data-name="${safeName}" data-thumb="${safeThumb}" data-id="${safeId}">
+        return `<div class="steam-card" data-url="${safeUrl}" data-name="${safeName}" data-thumb="${safeThumb}" data-id="${safeId}" title="${tip}">
           <div class="steam-card-art">${thumb ? `<img src="${thumb.replace(/"/g,'&quot;')}" alt="" loading="lazy" onerror="this.style.display='none'">` : safeName.slice(0,16)}</div>
           <div class="steam-card-info">
             <div class="name-row">
               <div class="name">${safeName}</div>
-              <button type="button" class="steam-bm-btn${bookmarked ? ' bookmarked' : ''}" title="${bookmarked ? 'Remove from desktop' : 'Add to desktop'}" aria-label="Add to desktop">★</button>
+              <button type="button" class="steam-bm-btn${pinned ? ' bookmarked' : ''}" ${installed ? '' : 'disabled'} title="${pinTitle}" aria-label="${pinTitle}">★</button>
             </div>
-            <div class="status">${bookmarked ? '★ On desktop' : 'Ready to play'}</div>
+            <div class="status${statusCls}">${status}</div>
           </div>
+          <div class="steam-progress"${dl && dl.total ? '' : ' hidden'}><div style="width:${pct}%"></div></div>
         </div>`;
       }).join('');
       bindSteamCardClicks();
     }
 
+    function handleSteamCardClick(card) {
+      if (!card) return;
+      const url = card.getAttribute('data-url') || card.dataset.url;
+      const name = card.getAttribute('data-name') || card.dataset.name;
+      if (!url || steamDownloading[url]) return;
+      if (isInstalled(url)) { openGameWindow(url, name); return; }
+      startSteamDownload({ id: card.dataset.id || '', name, url, thumb: card.dataset.thumb || '' });
+    }
     function bindSteamCardClicks() {
       const grid = document.getElementById('steam-grid');
       if (!grid) return;
       grid.onclick = (e) => {
+        if (e.target.closest('button')) return; // pin button handled separately
         const card = e.target.closest('.steam-card');
         if (!card || !grid.contains(card)) return;
         e.preventDefault();
         e.stopPropagation();
-        const url = card.getAttribute('data-url') || card.dataset.url;
-        const name = card.getAttribute('data-name') || card.dataset.name;
-        if (url) openGameWindow(url, name);
+        handleSteamCardClick(card);
       };
     }
     document.addEventListener('click', (e) => {
-      // ★ add/remove desktop shortcut
+      // ★ pin/unpin desktop shortcut (only available once downloaded)
       const bmBtn = e.target.closest('.steam-bm-btn');
       if (bmBtn) {
         e.preventDefault();
@@ -2437,20 +2647,19 @@
             id: card.dataset.id || '',
             name: card.dataset.name,
             url: card.dataset.url,
-            thumb: card.dataset.thumb || ''
+            thumb: card.dataset.thumb || '',
+            direct: card.dataset.direct === '1'
           }, bmBtn);
         }
         return;
       }
-      // Play game
+      // Play / download game
       const card = e.target.closest('#steam-grid .steam-card');
       if (!card) return;
       if (e.target.closest('button')) return;
       e.preventDefault();
       e.stopPropagation();
-      const url = card.getAttribute('data-url') || card.dataset.url;
-      const name = card.getAttribute('data-name') || card.dataset.name;
-      if (url) openGameWindow(url, name);
+      handleSteamCardClick(card);
     });
     
     bindSteamCardClicks();
@@ -2499,37 +2708,37 @@
       if (!url) return;
       frame.src = 'about:blank';
 
-      // Normalize jsDelivr GitHub CDN → raw.githubusercontent.com
-      let loadUrl = url;
-      try {
-        const m = String(url).match(/^https?:\/\/cdn\.jsdelivr\.net\/gh\/([^@\/]+)\/([^@\/]+)@([^\/]+)\/(.+)$/i);
-        if (m) {
-          loadUrl = 'https://raw.githubusercontent.com/' + m[1] + '/' + m[2] + '/' + m[3] + '/' + m[4];
-        }
-      } catch (_) {}
-
-      const candidates = [loadUrl];
-      if (loadUrl !== url) candidates.push(url); // fallback to original (e.g. jsDelivr)
-
+      const candidates = steamFetchCandidates(url);
+      let usedUrl = candidates[0];
       let htmlText = null;
-      let usedUrl = loadUrl;
-      for (const u of candidates) {
-        try {
-          const res = await fetch(u, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const t = await res.text();
-          if (!t || t.length < 10) throw new Error('empty');
-          htmlText = typeof prepareGameHtml === 'function' ? prepareGameHtml(t, u) : t;
-          usedUrl = u;
-          break;
-        } catch (err) {
-          console.warn('game fetch failed', u, err);
+
+      // Downloaded games play from the local cache; base href prefers the URL that actually served the file.
+      if (isInstalled(url)) {
+        const meta = loadInstalled()[url];
+        if (meta && meta.fetchUrl) usedUrl = meta.fetchUrl;
+        const cached = await steamCacheGet(url);
+        if (cached) htmlText = typeof prepareGameHtml === 'function' ? prepareGameHtml(cached, usedUrl) : cached;
+      }
+
+      if (!htmlText) {
+        for (const u of candidates) {
+          try {
+            const res = await fetch(u, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const t = await res.text();
+            if (!t || t.length < 10) throw new Error('empty');
+            htmlText = typeof prepareGameHtml === 'function' ? prepareGameHtml(t, u) : t;
+            usedUrl = u;
+            break;
+          } catch (err) {
+            console.warn('game fetch failed', u, err);
+          }
         }
       }
 
       if (!htmlText) {
         // Last resort: navigate iframe directly (may be blocked by X-Frame-Options)
-        frame.src = loadUrl;
+        frame.src = usedUrl;
         return;
       }
 
@@ -2589,6 +2798,8 @@
     document.addEventListener('DOMContentLoaded', () => {
       try {
         if (typeof renderSteamLibrary === 'function') renderSteamLibrary();
+        renderDesktopPins();
+        syncSpecialPins();
         const search = document.getElementById('steam-search');
         if (search) search.addEventListener('input', () => renderSteamLibrary(search.value));
       } catch (e) { console.warn('steam init', e); }
@@ -2597,6 +2808,8 @@
     if (document.readyState !== 'loading') {
       setTimeout(() => {
         renderSteamLibrary();
+        renderDesktopPins();
+        syncSpecialPins();
         const search = document.getElementById('steam-search');
         if (search) search.addEventListener('input', () => renderSteamLibrary(search.value));
       }, 0);
