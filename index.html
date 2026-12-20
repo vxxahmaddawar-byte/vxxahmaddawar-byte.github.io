@@ -754,6 +754,22 @@
     .steam-progress > div { height: 100%; width: 0; background: linear-gradient(90deg, #66c0f4, #8bc53f); transition: width 0.15s linear; }
     .steam-card-info .status.dl { color: #66c0f4; }
     .steam-card-info .status.fail { color: #e0625a; }
+    .steam-action-btn { width: 100%; margin-top: 7px; padding: 5px 8px; border: 0; border-radius: 4px; background: linear-gradient(90deg, #2a7fb8, #1f6ea3); color: #fff; font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .steam-action-btn:hover:not(:disabled) { filter: brightness(1.18); }
+    .steam-action-btn.play { background: linear-gradient(90deg, #5c9e2f, #4b8a24); }
+    .steam-action-btn:disabled { opacity: 0.7; cursor: default; }
+    .install-choice { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(6, 12, 18, 0.82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .install-choice[hidden] { display: none; }
+    .install-choice-card { width: min(440px, 92vw); padding: 28px 26px; border: 1px solid rgba(102, 192, 244, 0.35); border-radius: 16px; background: linear-gradient(180deg, #1f3044, #16212e); color: #fff; text-align: center; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6); }
+    .install-choice-icon { width: 72px; height: 72px; margin: 0 auto 14px; border-radius: 14px; overflow: hidden; background: #2a475e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; }
+    .install-choice-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .install-choice-card h2 { margin: 0 0 6px; font-size: 20px; font-weight: 700; }
+    .install-choice-card p { margin: 0 0 20px; font-size: 13px; color: #a9b8c6; }
+    .install-choice-actions { display: flex; gap: 12px; }
+    .install-choice-btn { flex: 1; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px; background: rgba(255, 255, 255, 0.06); color: #dfe8f0; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .install-choice-btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .install-choice-btn.primary { border-color: transparent; background: linear-gradient(90deg, #66c0f4, #3d9ad4); color: #08131c; }
+    .install-choice-btn.primary:hover { filter: brightness(1.1); background: linear-gradient(90deg, #66c0f4, #3d9ad4); }
 
   
     .dock-item .app-icon-img {
@@ -1999,7 +2015,7 @@
                 <h2>Library</h2>
                 <input type="search" id="steam-search" placeholder="Search games…" autocomplete="off" />
               </div>
-              <p class="sub"><span id="steam-count">0</span> games · click to download, then play and pin installed games to your desktop</p>
+              <p class="sub"><span id="steam-count">0</span> games · press Install, then choose whether to pin each game to your desktop</p>
               <div class="steam-grid" id="steam-grid"></div>
             </div>
             <div id="steam-pane-special" hidden>
@@ -2146,6 +2162,19 @@
               <div class="sf-start-hint">Enter a URL above to browse</div>
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Install complete: ask whether to pin the game to the desktop -->
+    <div id="install-choice" class="install-choice" role="dialog" aria-modal="true" aria-labelledby="install-choice-title" hidden>
+      <div class="install-choice-card">
+        <div class="install-choice-icon" id="install-choice-icon" aria-hidden="true"></div>
+        <h2 id="install-choice-title">Installed!</h2>
+        <p id="install-choice-text">Do you want to pin this game to your desktop?</p>
+        <div class="install-choice-actions">
+          <button type="button" class="install-choice-btn primary" onclick="chooseInstallPin()">Pin to Desktop</button>
+          <button type="button" class="install-choice-btn" onclick="closeInstallChoice()">Don't Pin</button>
         </div>
       </div>
     </div>
@@ -2411,6 +2440,39 @@
       }
     }
 
+    /* After install: full-screen choice to pin the game to the desktop or not */
+    let installChoiceGame = null;
+    function showInstallChoice(meta) {
+      const el = document.getElementById('install-choice');
+      if (!el || !meta) return;
+      installChoiceGame = meta;
+      const name = meta.name || 'Game';
+      const icon = document.getElementById('install-choice-icon');
+      icon.innerHTML = '';
+      if (meta.thumb) {
+        const img = document.createElement('img');
+        img.src = meta.thumb; img.alt = '';
+        img.onerror = () => { img.remove(); icon.textContent = name.slice(0, 1).toUpperCase(); };
+        icon.appendChild(img);
+      } else icon.textContent = name.slice(0, 1).toUpperCase();
+      document.getElementById('install-choice-title').textContent = name + ' installed';
+      document.getElementById('install-choice-text').textContent = 'Do you want to pin ' + name + ' to your desktop?';
+      el.hidden = false;
+      const pinBtn = el.querySelector('.install-choice-btn.primary');
+      if (pinBtn) pinBtn.focus();
+    }
+    function closeInstallChoice() {
+      const el = document.getElementById('install-choice');
+      if (el) el.hidden = true;
+      installChoiceGame = null;
+    }
+    function chooseInstallPin() {
+      const meta = installChoiceGame;
+      closeInstallChoice();
+      if (!meta || !meta.url || isBookmarked(meta.url)) return;
+      toggleBookmark({ id: meta.id || '', name: meta.name, url: meta.url, thumb: meta.thumb || '', direct: false });
+    }
+
     /* Game downloads: game HTML is fetched once, stored in IndexedDB, then played/pinned from storage.
        (Not Cache Storage: YouTube Playables' ytgame.js wipes all caches on game start.) */
     const STEAM_INSTALLED_KEY = 'webos_steam_installed';
@@ -2488,6 +2550,8 @@
       const pct = dl.total ? Math.min(100, Math.floor(dl.loaded / dl.total * 100)) : 0;
       const st = card.querySelector('.status');
       if (st) st.textContent = dl.total ? 'Downloading… ' + pct + '%' : 'Downloading… ' + Math.max(1, Math.round(dl.loaded / 1024)) + ' KB';
+      const actBtn = card.querySelector('.steam-action-btn');
+      if (actBtn) actBtn.textContent = dl.total ? 'Installing… ' + pct + '%' : 'Installing…';
       const bar = card.querySelector('.steam-progress');
       if (bar) { bar.hidden = !dl.total; if (dl.total) bar.firstElementChild.style.width = pct + '%'; }
     }
@@ -2538,6 +2602,7 @@
         delete steamDownloading[url];
         renderSteamLibrary(search ? search.value : '');
         renderDesktopPins();
+        showInstallChoice(map[url]);
       } catch (err) {
         console.warn('download failed', url, err);
         delete steamDownloading[url];
@@ -2599,6 +2664,8 @@
         const pinTitle = installed ? (pinned ? 'Unpin from desktop' : 'Pin to desktop') : 'Download first to pin to desktop';
         const safeThumb = (g.thumb || '').replace(/"/g, '&quot;');
         const safeId = (g.id || '').replace(/"/g, '&quot;');
+        const action = installed ? 'play' : (failed ? 'retry' : 'install');
+        const actionLabel = installed ? 'Play' : (dl ? (dl.total ? 'Installing… ' + pct + '%' : 'Installing…') : (failed ? 'Retry' : 'Install'));
         return `<div class="steam-card" data-url="${safeUrl}" data-name="${safeName}" data-thumb="${safeThumb}" data-id="${safeId}" title="${tip}">
           <div class="steam-card-art">${thumb ? `<img src="${thumb.replace(/"/g,'&quot;')}" alt="" loading="lazy" onerror="this.style.display='none'">` : safeName.slice(0,16)}</div>
           <div class="steam-card-info">
@@ -2607,6 +2674,7 @@
               <button type="button" class="steam-bm-btn${pinned ? ' bookmarked' : ''}" ${installed ? '' : 'disabled'} title="${pinTitle}" aria-label="${pinTitle}">★</button>
             </div>
             <div class="status${statusCls}">${status}</div>
+            <button type="button" class="steam-action-btn${installed ? ' play' : ''}" data-action="${action}"${dl ? ' disabled' : ''}>${actionLabel}</button>
           </div>
           <div class="steam-progress"${dl && dl.total ? '' : ' hidden'}><div style="width:${pct}%"></div></div>
         </div>`;
@@ -2650,6 +2718,21 @@
             thumb: card.dataset.thumb || '',
             direct: card.dataset.direct === '1'
           }, bmBtn);
+        }
+        return;
+      }
+      // Install / Play button on Store cards
+      const actBtn = e.target.closest('.steam-action-btn');
+      if (actBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (actBtn.disabled) return;
+        const card = actBtn.closest('.steam-card');
+        if (!card) return;
+        if (actBtn.dataset.action === 'play') {
+          openGameWindow(card.dataset.url, card.dataset.name);
+        } else {
+          startSteamDownload({ id: card.dataset.id || '', name: card.dataset.name, url: card.dataset.url, thumb: card.dataset.thumb || '' });
         }
         return;
       }
@@ -2794,6 +2877,10 @@
       window.addEventListener('mouseup', () => { drag = false; });
     })();
 
+    document.addEventListener('keydown', (e) => {
+      const el = document.getElementById('install-choice');
+      if (e.key === 'Escape' && el && !el.hidden) closeInstallChoice();
+    });
     // init library when DOM ready
     document.addEventListener('DOMContentLoaded', () => {
       try {
