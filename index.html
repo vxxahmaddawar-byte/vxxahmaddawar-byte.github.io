@@ -2920,7 +2920,8 @@
     /* Browser app — simple Safari + Wisp */
     
     /* Browser — Safari + Scramjet (Mercury Wisp) */
-    const WISP_URL = (location.hostname.endsWith('.github.io')) ? 'wss://wisp.mercurywork.shop/' : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/wisp/';
+    let WISP_URL = (location.hostname.endsWith('.github.io')) ? 'wss://saintongemarais.com/connection/' : (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/wisp/';
+    const activeWisp = () => window.__wispUrl || WISP_URL;
     let isBrowserOpen = false, isBrowserMax = false;
     let browserHistory = [], browserHistIdx = -1;
     let wispSocket = null, wispOk = false;
@@ -2936,7 +2937,7 @@
       if (!d) return;
       d.classList.remove('on', 'off');
       d.classList.add(ok ? 'on' : 'off');
-      d.title = ok ? ('Wisp connected: ' + WISP_URL) : ('Wisp: ' + WISP_URL);
+      d.title = ok ? ('Wisp connected: ' + activeWisp()) : ('Wisp: ' + activeWisp());
     }
 
     function hideSafariStart() {
@@ -2947,7 +2948,7 @@
     function connectWisp() {
       try {
         if (wispSocket && (wispSocket.readyState === 0 || wispSocket.readyState === 1)) return;
-        const ws = new WebSocket(WISP_URL);
+        const ws = new WebSocket(activeWisp());
         wispSocket = ws;
         ws.binaryType = 'arraybuffer';
         ws.onopen = () => { wispOk = true; setWispDot(true); };
